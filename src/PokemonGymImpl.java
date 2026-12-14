@@ -1,13 +1,26 @@
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Random;
+import java.util.Scanner;
 
-// Los in deze klasse alle foutmeldingen op door (abstracte) klassen met variabelen en methodes te maken en een interface met methodes (en soms een import).
 public class PokemonGymImpl implements PokemonGym {
 
-
-    List<Pokemon> pokemons;
+    private final List<Pokemon> pokemons;
+    private final Scanner scanner = new Scanner(System.in);
 
     public PokemonGymImpl(List<Pokemon> pokemons) {
         this.pokemons = pokemons;
+    }
+
+    private List<Pokemon> getAvailablePokemons(List<Pokemon> sourceList) {
+        List<Pokemon> available = new ArrayList<>();
+        for (Pokemon p : sourceList) {
+            if (p.getHp() > 0) {
+                available.add(p);
+            }
+        }
+        return available;
     }
 
     @Override
@@ -15,17 +28,25 @@ public class PokemonGymImpl implements PokemonGym {
         PokemonGymOwner gymOwner = new PokemonGymOwner("Brock", "Pewter City", pokemons);
         System.out.println("You have entered the " + gymOwner.getTown() + " gym");
         System.out.println("In front of you stands a pokemontrainer");
-        System.out.println(Main.ANSI_RED + gymOwner.getName() + Main.ANSI_RESET +": Hello stranger, I'm " + gymOwner.getName() + ", the owner of this gym. Who are you?");
+        System.out.println(Main.ANSI_RED + gymOwner.getName() + Main.ANSI_RESET + ": Hello stranger, I'm " + gymOwner.getName() + ", the owner of this gym. Who are you?");
         System.out.println(Main.ANSI_GREEN + player1.getName() + Main.ANSI_RESET + ": I'm " + player1.getName() + " and i'm here to challenge you for a battle");
-        System.out.println(Main.ANSI_RED + gymOwner.getName() + Main.ANSI_RESET +": So you're after my badge too, lets fight!!!");
+        System.out.println(Main.ANSI_RED + gymOwner.getName() + Main.ANSI_RESET + ": So you're after my badge too, lets fight!!!");
 
         Pokemon gymPokemon = chooseGymPokemon(gymOwner);
-        System.out.println(Main.ANSI_RED + gymOwner.getName() + Main.ANSI_RESET +": I'll choose you, " + gymPokemon.getName());
+        if (gymPokemon == null) {
+            System.out.println(gymOwner.getName() + " has no Pokémon with HP left!");
+            return;
+        }
+        System.out.println(Main.ANSI_RED + gymOwner.getName() + Main.ANSI_RESET + ": I'll choose you, " + gymPokemon.getName());
+
         Pokemon pokemon = choosePokemon(player1);
+        if (pokemon == null) {
+            System.out.println(player1.getName() + " has no Pokémon with HP left!");
+            return;
+        }
         System.out.println(Main.ANSI_GREEN + player1.getName() + Main.ANSI_RESET + ": I'll choose you, " + pokemon.getName());
 
         fightRound(player1, gymOwner, pokemon, gymPokemon);
-
     }
 
     @Override
@@ -37,114 +58,136 @@ public class PokemonGymImpl implements PokemonGym {
 
     @Override
     public Pokemon selectPokemon(String pokemon, PokemonTrainer trainer) {
-        List<Pokemon> pokemons = trainer.getPokemons();
-        int number = 0;
-        for (int i = 0; i < pokemons.size(); i++) {
-            if (pokemons.get(i).getName().equalsIgnoreCase(pokemon)) {
-                number = i;
+        List<Pokemon> availablePokemons = getAvailablePokemons(trainer.getPokemons());
+        if (availablePokemons.isEmpty()) {
+            return null;
+        }
+        for (Pokemon p : availablePokemons) {
+            if (p.getName().equalsIgnoreCase(pokemon)) {
+                return p;
             }
         }
-        return pokemons.get(number);
+        System.out.println("Choice not available or Pokémon has 0 HP. Selecting " + availablePokemons.get(0).getName() + ".");
+        return availablePokemons.get(0);
     }
 
     @Override
     public void fightRound(PokemonTrainer trainer, PokemonGymOwner owner, Pokemon pokemon, Pokemon gymPokemon) {
-        Scanner speler_A = new Scanner(System.in);
-        while (pokemon.getHp() > 0 && gymPokemon.getHp() > 0) {
-
+        while (pokemon != null && gymPokemon != null && pokemon.getHp() > 0 && gymPokemon.getHp() > 0) {
             System.out.println("Its " + owner.getName() + "'s turn to attack");
             gymOwnerAttacks(gymPokemon, pokemon);
-            System.out.println("Its " + trainer.getName() + "'s turn to attack");
-            attackOrChange(pokemon, gymPokemon, trainer, owner);
+            if (pokemon.getHp() <= 0) {
+                System.out.println(pokemon.getName() + " has fainted (0 HP) and can no longer battle!");
+                pokemon = choosePokemon(trainer);
+                if (pokemon == null) {
+                    break;
+                }
+                System.out.println(Main.ANSI_GREEN + trainer.getName() + Main.ANSI_RESET + ": I'll choose you, " + pokemon.getName());
+                continue;
+            }
 
+            System.out.println("Its " + trainer.getName() + "'s turn to attack");
+            pokemon = attackOrChangeAndReturnPokemon(pokemon, gymPokemon, trainer, owner);
+            if (pokemon == null) {
+                break;
+            }
+            if (gymPokemon.getHp() <= 0) {
+                System.out.println(gymPokemon.getName() + " has fainted (0 HP)!");
+                gymPokemon = chooseGymPokemon(owner);
+                if (gymPokemon != null) {
+                    System.out.println(Main.ANSI_RED + owner.getName() + Main.ANSI_RESET + ": I'll choose you, " + gymPokemon.getName());
+                }
+            }
         }
-        if(pokemon.getHp() <= 0){
+
+        if (getAvailablePokemons(trainer.getPokemons()).isEmpty()) {
+            System.out.println("All of " + trainer.getName() + "'s Pokémon have 0 HP! You lost the gym battle.");
+        } else if (getAvailablePokemons(owner.getPokemons()).isEmpty()) {
+            System.out.println("All of " + owner.getName() + "'s Pokémon have 0 HP! You won the gym battle!");
+        } else if (pokemon != null && pokemon.getHp() <= 0) {
             System.out.println(gymPokemon.getName() + " has defeated " + pokemon.getName());
-        } else if (gymPokemon.getHp() <= 0){
+        } else if (gymPokemon != null && gymPokemon.getHp() <= 0) {
             System.out.println(pokemon.getName() + " has defeated " + gymPokemon.getName());
         }
 
         System.out.println("Would you like to keep playing? yes or no");
-        String keepPlaying = speler_A.nextLine();
-        if (keepPlaying.equals("yes")){
-            enteredTheGym(trainer);
+        String keepPlaying = scanner.nextLine().trim();
+        if (keepPlaying.equalsIgnoreCase("yes")) {
+            if (getAvailablePokemons(trainer.getPokemons()).isEmpty() || getAvailablePokemons(owner.getPokemons()).isEmpty()) {
+                System.out.println("Pokémon have 0 HP. Please restart the game from Main to start with fresh Pokémon.");
+            } else {
+                enteredTheGym(trainer);
+            }
         } else {
             System.out.println("Thank you for playing");
         }
     }
 
     @Override
-    public Pokemon chooseGymPokemon(PokemonGymOwner gymOwner){
-        Random rand = new Random();
-        List<Pokemon> pokemons = new ArrayList<>();
-        for (Pokemon p : gymOwner.getPokemons()) {
-            if(p.getHp() > 0 ){
-                pokemons.add(p);
-            }
+    public Pokemon chooseGymPokemon(PokemonGymOwner gymOwner) {
+        List<Pokemon> availablePokemons = getAvailablePokemons(gymOwner.getPokemons());
+        if (availablePokemons.isEmpty()) {
+            return null;
         }
-        int amountOfPokemons = pokemons.size();
-        int randomNumber = rand.nextInt(amountOfPokemons);
-        return pokemons.get(randomNumber);
+        Random rand = new Random();
+        return availablePokemons.get(rand.nextInt(availablePokemons.size()));
     }
 
     @Override
-    public Pokemon choosePokemon(PokemonTrainer trainer){
-        Scanner speler_A = new Scanner(System.in);
-        List<Pokemon> pokemons = new ArrayList<>();
-        for (Pokemon p : trainer.getPokemons()) {
-            if(p.getHp() > 0 ){
-                pokemons.add(p);
-            }
+    public Pokemon choosePokemon(PokemonTrainer trainer) {
+        List<Pokemon> availablePokemons = getAvailablePokemons(trainer.getPokemons());
+        if (availablePokemons.isEmpty()) {
+            System.out.println("You have no Pokémon with HP left!");
+            return null;
         }
         System.out.println("Please make your choice of pokemon to attack");
-        for (Pokemon p : pokemons) {
-            System.out.println(p.getName());
+        for (Pokemon p : availablePokemons) {
+            System.out.println(p.getName() + " (HP: " + p.getHp() + ")");
         }
-        String pokemon = speler_A.nextLine();
-        return selectPokemon(pokemon, trainer);
+        String pokemonName = scanner.nextLine().trim();
+        return selectPokemon(pokemonName, trainer);
     }
 
     @Override
-    public int randomAttackByGymOwner(){
+    public int randomAttackByGymOwner() {
         Random rand = new Random();
         int maxAttacks = 4;
         return rand.nextInt(maxAttacks);
     }
 
     @Override
-    public String chooseAttackPlayer(Pokemon p){
-        Scanner speler_A = new Scanner(System.in);
+    public String chooseAttackPlayer(Pokemon p) {
         String type = p.getType();
         switch (type) {
             case "fire" -> {
                 FirePokemon fp = (FirePokemon) p;
                 System.out.println("Choose your attack");
                 System.out.println(fp.getAttacks());
-                return speler_A.nextLine();
+                return scanner.nextLine().trim();
             }
             case "water" -> {
                 WaterPokemon wp = (WaterPokemon) p;
                 System.out.println("Choose your attack");
                 System.out.println(wp.getAttacks());
-                return speler_A.nextLine();
+                return scanner.nextLine().trim();
             }
             case "electric" -> {
                 ElectricPokemon ep = (ElectricPokemon) p;
                 System.out.println("Choose your attack");
                 System.out.println(ep.getAttacks());
-                return speler_A.nextLine();
+                return scanner.nextLine().trim();
             }
             default -> {
                 GrassPokemon gp = (GrassPokemon) p;
                 System.out.println("Choose your attack");
                 System.out.println(gp.getAttacks());
-                return speler_A.nextLine();
+                return scanner.nextLine().trim();
             }
         }
     }
 
     @Override
-    public void performAttackPlayer(Pokemon pokemon, Pokemon gymPokemon, String attack){
+    public void performAttackPlayer(Pokemon pokemon, Pokemon gymPokemon, String attack) {
         FirePokemon fire;
         ElectricPokemon electric;
         GrassPokemon grass;
@@ -193,7 +236,7 @@ public class PokemonGymImpl implements PokemonGym {
     }
 
     @Override
-    public void gymOwnerAttacks(Pokemon gymPokemon, Pokemon pokemon){
+    public void gymOwnerAttacks(Pokemon gymPokemon, Pokemon pokemon) {
         FirePokemon fire;
         ElectricPokemon electric;
         GrassPokemon grass;
@@ -243,22 +286,62 @@ public class PokemonGymImpl implements PokemonGym {
         }
     }
 
-    @Override
-    public void attackOrChange(Pokemon pokemon, Pokemon gymPokemon, PokemonTrainer trainer, PokemonGymOwner gym){
-        Scanner speler_A = new Scanner(System.in);
+    public void feedPokemon(Pokemon pokemon, Scanner input) {
+        System.out.println("Choose food to throw to " + pokemon.getName() + ":");
+        System.out.println("1. Pecha Berry (fire)");
+        System.out.println("2. Oran Berry (water)");
+        System.out.println("3. Miracle Seed (grass)");
+        System.out.println("4. Magnet Berry (electric)");
 
-        System.out.println("Do you want to attack or change your pokemon?");
-        System.out.println("Type a for attack or c for change");
-        String choice = speler_A.nextLine();
+        String chosenFood = input.nextLine().trim();
+        String matchedFood = switch (chosenFood) {
+            case "1" -> "Pecha Berry";
+            case "2" -> "Oran Berry";
+            case "3" -> "Miracle Seed";
+            case "4" -> "Magnet Berry";
+            default -> chosenFood;
+        };
+
+        if (pokemon.getFood() != null && pokemon.getFood().equalsIgnoreCase(matchedFood)) {
+            int boost = 25;
+            pokemon.setHp(pokemon.getHp() + boost);
+            System.out.println(matchedFood + " is the right food for " + pokemon.getName()
+                    + "! It gets a +" + boost + " HP boost! (" + pokemon.getName() + " HP: " + pokemon.getHp() + ")");
+        } else {
+            System.out.println(pokemon.getName() + " doesn't get a boost from " + matchedFood
+                    + " (preferred food: " + pokemon.getFood() + ").");
+        }
+    }
+
+    private Pokemon attackOrChangeAndReturnPokemon(Pokemon pokemon, Pokemon gymPokemon, PokemonTrainer trainer, PokemonGymOwner gym) {
+        System.out.println("Do you want to attack, change your pokemon, or throw food?");
+        System.out.println("Type a for attack, c for change, or f for food");
+        String choice = scanner.nextLine().trim();
 
         if (choice.equalsIgnoreCase("a")) {
             String attack = chooseAttackPlayer(pokemon);
             performAttackPlayer(pokemon, gymPokemon, attack);
+            return pokemon;
+        } else if (choice.equalsIgnoreCase("f")) {
+            feedPokemon(pokemon, scanner);
+            return pokemon;
+        } else if (choice.equalsIgnoreCase("c")) {
+            Pokemon switchedPokemon = choosePokemon(trainer);
+            if (switchedPokemon != null) {
+                System.out.println(Main.ANSI_GREEN + trainer.getName() + Main.ANSI_RESET + ": I'll choose you, " + switchedPokemon.getName());
+                return switchedPokemon;
+            }
+            return null;
         } else {
-            pokemon = choosePokemon(trainer);
-            attackOrChange(pokemon, gymPokemon, trainer, gym);
-            fightRound(trainer, gym, pokemon, gymPokemon);
+            System.out.println("Invalid choice, attacking by default.");
+            String attack = chooseAttackPlayer(pokemon);
+            performAttackPlayer(pokemon, gymPokemon, attack);
+            return pokemon;
         }
     }
 
+    @Override
+    public void attackOrChange(Pokemon pokemon, Pokemon gymPokemon, PokemonTrainer trainer, PokemonGymOwner gym) {
+        attackOrChangeAndReturnPokemon(pokemon, gymPokemon, trainer, gym);
+    }
 }
